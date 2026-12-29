@@ -50,7 +50,9 @@ upstream's Docker entrypoint contract:
   request an update restart.
 - The unit's ExecStart is a supervised wrapper,
   `deploy/metube-supervised.sh` (installed at
-  `/usr/local/bin/metube-supervised.sh`), which then runs
+  `/usr/local/bin/metube-supervised.sh` with
+  `install -m 755 deploy/metube-supervised.sh /usr/local/bin/` —
+  the repo copy is stored non-executable), which then runs
   `uv pip install --python /opt/venv -U --pre "yt-dlp[default,curl-cffi,deno]"`
   (upstream's exact package spec) and relaunches the app. It also
   upgrades once at service startup.
