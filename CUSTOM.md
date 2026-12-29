@@ -89,3 +89,58 @@ upstream's Docker entrypoint contract:
    download and ffprobe it (video must be `h264`, audio `aac`).
 
 First commit: Dec 28, 2026 — confirms the fork is wired to the CT 902 deployment.
+
+## Pinned components (not in uv.lock)
+
+Two components live outside the Python environment. They were installed
+from `latest` at build time; the exact artifacts in production are
+recorded here so a rebuild or rollback is reproducible. Backups of the
+installed binaries sit next to them on CT 902
+(`/usr/local/bin/*.bak-20261228`, plugin tarball in `/usr/local/lib/`).
+
+### bgutil-pot 0.8.1 (PO token provider — server binary + yt-dlp plugin)
+
+- `/usr/local/bin/bgutil-pot` — sha256
+  `e7c264a574fa2705b6e5dc62283a8a4e80130f27b9d7e9df44e6b09aa6151a87`
+- Plugin (from the same release's `bgutil-ytdlp-pot-provider-rs.zip`),
+  unzipped into `/opt/venv/lib/python3.14/site-packages/yt_dlp_plugins/`.
+- Install recipe (tag pinned — do not float on `latest`):
+
+  ```sh
+  curl -fL -o /usr/local/bin/bgutil-pot \
+    "https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs/releases/download/0.8.1/bgutil-pot-linux-x86_64"
+  chmod +x /usr/local/bin/bgutil-pot
+  curl -fL -o /tmp/bgutil.zip \
+    "https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs/releases/download/0.8.1/bgutil-ytdlp-pot-provider-rs.zip"
+  unzip -q -o /tmp/bgutil.zip -d /opt/venv/lib/python3.14/site-packages/yt_dlp_plugins
+  ```
+
+- The binary and the plugin are one artifact pair: upgrade both
+  together, then restart `bgutil-pot.service` **and** `metube.service`.
+  A venv rebuild or `uv sync --prune` silently deletes the plugin —
+  check for it after any sync (see the update flow above).
+- `bgutil-pot.service` binds `--host 127.0.0.1`: the only consumers
+  (the plugin and `app/subscriptions.py`) are loopback. Nothing off-box
+  needs port 4416.
+- Upstream cadence note (Dec 2026): 0.8.1 (2026-03-12) is the latest
+  release after a long quiet stretch. If YouTube changes BotGuard and
+  the provider stalls, recovery waits on that upstream — there is no
+  local workaround besides cookies or a different provider.
+
+### ffmpeg n8.1.4 (BtbN FFmpeg-Builds, branch 8.1)
+
+- `ffmpeg version n8.1.4-54-gc9f829d653-20261228`
+- `/usr/local/bin/ffmpeg` — sha256
+  `7d99bad0c66168e4b0bba11d8cbc9bd5b5b29a7c6f9ff1e8398e661970c416de`
+- `/usr/local/bin/ffprobe` — sha256
+  `e96cc081eed2a176e98370feb274d64a29b9e8188cabb74e0c21cc262176aa28`
+- Recipe (the `latest` URL floats within the 8.1 branch; the checksums
+  above identify the exact installed build):
+
+  ```sh
+  curl -fL "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-linux64-gpl-8.1.tar.xz" \
+    | tar -xJ -C /usr/local/bin --strip-components=2 --wildcards '*/bin/ffmpeg' '*/bin/ffprobe'
+  ```
+
+  The static 8.1 build is required: distro ffmpeg 7.1 cannot seek into
+  YouTube's HLS formats (upstream issue #1092).
