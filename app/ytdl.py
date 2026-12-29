@@ -1135,6 +1135,15 @@ class Download:
                     {"default": self.output_template, "chapter": self.output_template_chapter},
                     self.ytdl_opts.get('outtmpl'), str_key='default'),
             }
+            # Fork fix (CT 902): the global options (YTDL_OPTIONS file,
+            # presets) are written for video downloads, and their 'format'
+            # is spread over MeTube's own selection above. For audio-only
+            # downloads that would pull the full video stream just to
+            # extract its audio (~10x the bytes), so restore MeTube's own
+            # audio selection (self.format, e.g. bestaudio[ext=m4a]).
+            if getattr(self.info, 'download_type', '') == 'audio':
+                ytdl_params['format'] = self.format
+
             # Set after the ytdl_opts merge: the status reporting and failure
             # messages depend on these, so user options must not replace them.
             ytdl_params['progress_hooks'] = [put_status]
