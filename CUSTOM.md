@@ -144,3 +144,25 @@ installed binaries sit next to them on CT 902
 
   The static 8.1 build is required: distro ffmpeg 7.1 cannot seek into
   YouTube's HLS formats (upstream issue #1092).
+
+## Service hardening (CT 902 units)
+
+Both units run with `NoNewPrivileges=true`, `PrivateTmp=true`,
+`ProtectSystem=full`. `bgutil-pot.service` also has
+`ProtectHome=true`. `metube.service` uses `ProtectHome=read-only`,
+not `true`: the venv's interpreter is a symlink into
+`/root/.local/share/uv/python/…`, so an inaccessible `/root` breaks
+Python itself (learned live — the service crash-looped until this was
+relaxed). Its uv cache is redirected with
+`UV_CACHE_DIR=/var/tmp/uv-cache` since `/root` is read-only.
+
+**Deliberate residual: the services still run as root, and CT 902's
+mp0 mount exposes the whole `/vault/public` share.** Downloads and
+state are root-owned (host uid 100000) and CT 501's Samba serves them
+world-read with no `force user`; a dedicated service user would change
+the ownership of everything the SMB side serves and needs an
+end-to-end proof (test download + SMB read-back) before it is safe to
+flip. Until that supervised change happens, the exposure is capped by
+the unprivileged CT itself: in-CT root is host uid 100000, so a
+compromise reaches the media library, not the host. Narrowing mp0 to
+just `Media/YouTube` belongs to the same supervised change.
